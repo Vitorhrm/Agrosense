@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react"
+import type { DeviceRole } from "../features/devices/provisioning.ble"
 import type { Screen } from "../types/navigation"
 import type { AuthUser } from "../features/auth/auth.types"
 import { authService } from "../features/auth/auth.service"
@@ -27,14 +28,16 @@ const isPublicScreen = (screen: Screen) => screen === "login" || screen === "reg
 export default function App() {
   const [selectedArea, setSelectedArea] = useState(() => areas.find(area => area.name === window.history.state?.areaName) ?? areas[0])
   const [screen, setScreen] = useState<Screen>("login")
+  const [deviceRole, setDeviceRole] = useState<DeviceRole>()
   const [user, setUser] = useState<AuthUser | null>(null)
   const [loading, setLoading] = useState(true)
   const [sessionError, setSessionError] = useState("")
 
-  const navigate = (next: Screen, replace = false, areaName = selectedArea.name) => {
-    if (replace) window.history.replaceState({ screen: next, areaName }, "", `#${next}`)
-    else window.history.pushState({ screen: next, areaName }, "", `#${next}`)
+  const navigate = (next: Screen, replace = false, areaName = selectedArea.name, role?: DeviceRole) => {
+    if (replace) window.history.replaceState({ screen: next, areaName, deviceRole: role }, "", `#${next}`)
+    else window.history.pushState({ screen: next, areaName, deviceRole: role }, "", `#${next}`)
     setScreen(next)
+    setDeviceRole(role)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
   // O evento INITIAL_SESSION também restaura a sessão ao reabrir o aplicativo.
@@ -58,7 +61,8 @@ export default function App() {
       const safe = !user && !isPublicScreen(requested) ? "login" : user && isPublicScreen(requested) ? "home" : requested
       const area = areas.find(item => item.name === window.history.state?.areaName) ?? areas[0]
       setSelectedArea(area)
-      navigate(safe, true, area.name)
+      const role = window.history.state?.deviceRole
+      navigate(safe, true, area.name, safe === "new-station" && (role === "receiver" || role === "transmitter") ? role : undefined)
     }
     update()
     window.addEventListener("popstate", update)
@@ -81,7 +85,7 @@ export default function App() {
   const screens: Record<Screen, ReactNode> = {
     login: <Login go={go} onLogin={handleLogin} />,
     register: <Register go={go} onLogin={handleLogin} />,
-    home: <HomeScreen go={go} user={user} onOpenArea={openArea} />,
+    home: <HomeScreen go={go} user={user} onOpenArea={openArea} onAddDevice={role => navigate("new-station", false, selectedArea.name, role)} />,
     areas: <AreasScreen go={go} onOpenArea={openArea} />,
     area: <AreaScreen key={selectedArea.name} go={go} area={selectedArea} />,
     station: <StationScreen go={go} />,
@@ -90,7 +94,7 @@ export default function App() {
     alerts: <AlertsScreen go={go} onOpenArea={openArea} onOpenForecast={openForecast} onOpenStation={name => openAreaScreen("station", name)} />,
     profile: <ProfileScreen go={go} user={user} onLogout={handleLogout} />,
     "new-area": <NewArea go={go} />,
-    "new-station": user && <NewStation key={user.id} go={go} userId={user.id} />,
+    "new-station": user && <NewStation key={`${user.id}:${deviceRole ?? ""}`} go={go} userId={user.id} initialRole={deviceRole} />,
     crop: user && <CropScreen key={user.id} go={go} />,
     "live-weather": user && <CropScreen key={user.id + ":weather"} go={go} mode="weather" />,
     history: <HistoryScreen go={go} />,

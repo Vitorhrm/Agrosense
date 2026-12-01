@@ -10,9 +10,9 @@ const roleNames: Record<DeviceRole, string> = {
   receiver: "Access Point",
 }
 
-export function DeviceRegistration({ userId }: { userId: string }) {
+export function DeviceRegistration({ userId, initialRole }: { userId: string; initialRole?: DeviceRole }) {
   const bridge = getBleBridge()
-  const { state, choose, connect, reset, retryCloud, save, scan, scanLora, scanWifi } = useDeviceProvisioning(bridge, userId)
+  const { state, choose, connect, reset, retryCloud, save, scan, scanLora, scanWifi } = useDeviceProvisioning(bridge, userId, initialRole)
   const { step, role, info, devices, searched, error, saved } = state
 
   return (

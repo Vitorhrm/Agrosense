@@ -1,14 +1,16 @@
-import { AlertCircle, Check, ChevronRight, Droplets, Leaf, Plus, RadioTower, Bluetooth } from "lucide-react"
+import { AlertCircle, Check, ChevronRight, Droplets, Leaf, Plus, RadioTower } from "lucide-react"
 import { Button } from "../../components/Button/Button"
 import { TopBar } from "../../components/TopBar/TopBar"
 import { AppShell } from "../../components/AppShell/AppShell"
+import { DeviceSetupSection } from "../../components/DeviceSetupSection/DeviceSetupSection"
+import type { DeviceRole } from "../../features/devices/provisioning.ble"
 import { AreaCard } from "../../components/AreaCard/AreaCard"
 import type { Screen } from "../../types/navigation"
 import type { AuthUser } from "../../features/auth/auth.types"
 import { areas } from "../../data/demo"
 import "./HomeScreen.css"
 
-export function HomeScreen({ go, user, onOpenArea }: { onOpenArea: (name: string) => void, go: (screen: Screen) => void, user: AuthUser | null }) {
+export function HomeScreen({ go, user, onOpenArea, onAddDevice }: { onAddDevice: (role: DeviceRole) => void, onOpenArea: (name: string) => void, go: (screen: Screen) => void, user: AuthUser | null }) {
   return (
     <AppShell screen="home" go={go}>
       <TopBar title={`Olá, ${user?.firstName || 'Produtor'}`} subtitle="Hoje" />
@@ -18,9 +20,6 @@ export function HomeScreen({ go, user, onOpenArea }: { onOpenArea: (name: string
         </Button>
         <Button variant="secondary" icon={Leaf} full onClick={() => go("crop")}>
           Áreas e culturas
-        </Button>
-        <Button variant="secondary" icon={Bluetooth} full onClick={() => go("new-station")}>
-          Configurar dispositivos
         </Button>
         <button className="attention-banner" onClick={() => go("alerts")}>
           <span>
@@ -32,6 +31,7 @@ export function HomeScreen({ go, user, onOpenArea }: { onOpenArea: (name: string
           </div>
           <ChevronRight size={20} />
         </button>
+        <DeviceSetupSection onAddAccessPoint={() => onAddDevice("receiver")} onAddStation={() => onAddDevice("transmitter")} />
         <div className="summary-weather">
           <div>
             <span>VISÃO GERAL</span>

@@ -112,3 +112,23 @@ it("abre a área do alerta de irrigação", async () => {
   expect(screen.getByRole("heading", { name: "IRRIGAR" })).toBeInTheDocument()
   expect(screen.queryByText("Estação Sul")).not.toBeInTheDocument()
 })
+
+it.each([
+  ["Adicionar AP", "Access Point", "receiver"],
+  ["Adicionar Station", "Station", "transmitter"],
+])("abre %s direto na busca do tipo selecionado", async (button, heading, role) => {
+  mocks.subscribe.mockImplementation(callback => { callback(user); return vi.fn() })
+  const scan = vi.fn()
+  vi.stubGlobal("AgroSenseBle", { scan, disconnect: vi.fn() })
+  try {
+    render(<App />)
+    const actions = userEvent.setup()
+    await actions.click(await screen.findByRole("button", { name: button }))
+    expect(screen.getByRole("heading", { name: heading })).toBeInTheDocument()
+    expect(scan).not.toHaveBeenCalled()
+    await actions.click(screen.getByRole("button", { name: "Buscar por Bluetooth" }))
+    expect(scan).toHaveBeenCalledExactlyOnceWith(role)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})

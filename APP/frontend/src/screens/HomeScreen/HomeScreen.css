@@ -18,3 +18,5 @@
 .mini-summary { display: flex; flex-direction: column; align-items: end; gap: 4px; color: var(--muted); font-size: 9.5px; }
 
 .mini-summary span { display: flex; align-items: center; gap: 4px; }
+
+.attention-banner + .device-setup { margin-top: 12px; }

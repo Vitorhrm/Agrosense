@@ -33,8 +33,8 @@ const deviceErrors = new Map([
   ["invalid_lora_receiver_id", "O identificador do Access Point é inválido. Busque e selecione o Access Point novamente."],
 ])
 
-export function useDeviceProvisioning(bridge: BleBridge | undefined, userId: string) {
-  const [state, setState] = useState(initialState)
+export function useDeviceProvisioning(bridge: BleBridge | undefined, userId: string, initialRole?: DeviceRole) {
+  const [state, setState] = useState<ProvisioningState>(() => initialRole ? { ...initialState, role: initialRole, step: "scan" } : initialState)
   const current = useRef(state)
   const pendingArea = useRef<DeviceAssociation | null>(null)
   const active = useRef(false)
