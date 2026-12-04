@@ -1,23 +1,12 @@
-import { useEffect, useState, type MouseEvent } from "react"
+import { useEffect, useState } from "react"
 import { getSupabase } from "../../lib/supabase"
 
-const stages = [
-  ["kc_initial", "Inicial"],
-  ["kc_development", "Desenvolvimento"],
-  ["kc_mid", "Meio do ciclo"],
-  ["kc_late", "Final do ciclo"],
-] as const
+type Crop = { id: string; name: string; kc_mid: number; source_url: string }
 
-type Stage = typeof stages[number][0]
-type Crop = { id: string; name: string; source_url: string } & Record<Stage, number>
-const conditions = "Kc indicativo da FAO para umidade do ar e vento moderados. Ajuste ao clima e ao manejo local."
-
-export function CropReference() {
+export function CropReference({ current = "" }: { current?: string }) {
   const [crops, setCrops] = useState<Crop[] | null>(null)
   const [unavailable, setUnavailable] = useState(false)
   const [cropId, setCropId] = useState("")
-  const [stage, setStage] = useState<Stage>("kc_initial")
-  const [applied, setApplied] = useState(false)
   const crop = crops?.find(item => item.id === cropId)
 
   useEffect(() => {
@@ -25,7 +14,7 @@ export function CropReference() {
     async function load() {
       try {
         const { data, error } = await getSupabase().from("agro_crop_catalog")
-          .select("id,name,kc_initial,kc_development,kc_mid,kc_late,source_url")
+          .select("id,name,kc_mid,source_url")
           .order("name").abortSignal(controller.signal)
         if (error) throw error
         if (!controller.signal.aborted) setCrops(data)
@@ -37,44 +26,16 @@ export function CropReference() {
     return () => controller.abort()
   }, [])
 
-  function apply(event: MouseEvent<HTMLButtonElement>) {
-    const form = event.currentTarget.form
-    if (!form || !crop) return
-    const values = {
-      crop: crop.name,
-      stage: stages.find(([key]) => key === stage)?.[1] ?? "",
-      kc: String(crop[stage]),
-      source: "FAO, Irrigation Water Needs, tabela 8 · " + crop.source_url,
-      conditions,
-    }
-    for (const [name, value] of Object.entries(values)) {
-      const field = form.elements.namedItem(name)
-      if (field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement) field.value = value
-    }
-    setApplied(true)
-  }
-
-  return <fieldset>
-    <legend>Referência de cultura</legend>
-    {unavailable ? <p role="status">Catálogo indisponível. Você pode preencher os dados da cultura manualmente.</p>
-      : !crops ? <p role="status">Carregando catálogo…</p>
-      : <>
-        <label>Cultura no catálogo
-          <select value={cropId} onChange={event => { setCropId(event.target.value); setApplied(false) }}>
-            <option value="">Escolha uma cultura</option>
-            {crops.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-          </select>
-        </label>
-        {crop && <>
-          <label>Fase de referência
-            <select value={stage} onChange={event => { setStage(event.target.value as Stage); setApplied(false) }}>
-              {stages.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
-            </select>
-          </label>
-          <p>Kc de referência: {crop[stage].toLocaleString("pt-BR", { minimumFractionDigits: 2 })}. <a href={crop.source_url}>Fonte: FAO, tabela 8</a>.</p>
-          <button type="button" onClick={apply}>Usar referência nesta área</button>
-          {applied && <p role="status">Cultura e Kc preenchidos. Revise e salve a área.</p>}
-        </>}
-      </>}
-  </fieldset>
+  return <label>Cultura
+    <select required={!current} disabled={!crops && !current} value={cropId} onChange={event => setCropId(event.target.value)}>
+      <option value="">{current || (unavailable ? "Catálogo indisponível" : crops ? "Escolha uma cultura" : "Carregando catálogo…")}</option>
+      {crops?.filter(item => item.name.toLocaleLowerCase("pt-BR") !== current.toLocaleLowerCase("pt-BR"))
+        .map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+    </select>
+    <input type="hidden" name="crop" value={crop?.name ?? current} />
+    {crop && <>
+      <input type="hidden" name="kc" value={crop.kc_mid} />
+      <input type="hidden" name="source" value={"FAO, Irrigation Water Needs, tabela 8 · " + crop.source_url} />
+    </>}
+  </label>
 }

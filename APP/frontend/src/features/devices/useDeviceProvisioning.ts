@@ -20,6 +20,9 @@ const initialState: ProvisioningState = { step: "choose", devices: [], searched:
 const waitMs: Partial<Record<Step, number>> = { scanning: 15000, connect: 25000, read: 12000, "lora-scan": 12000, "wifi-scan": 23000, save: 35000 }
 
 const deviceErrors = new Map([
+  ["wifi_auth_failed", "Senha do Wi-Fi incorreta ou rejeitada pelo roteador. Confira e tente novamente."],
+  ["wifi_network_not_found", "Rede Wi-Fi não encontrada. Aproxime o Access Point do roteador e tente novamente."],
+  ["wifi_connection_timeout", "O Wi-Fi demorou para conectar. Confira o sinal e tente novamente."],
   ["wifi_connection_failed", "O Access Point não conectou ao Wi-Fi. Confira a senha e o sinal e tente novamente."],
   ["wifi_ssid_required", "Selecione uma rede Wi-Fi ou digite o SSID."],
   ["lora_unavailable", "Rádio LoRa indisponível. Confira a conexão do módulo e tente novamente."],

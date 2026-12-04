@@ -1,4 +1,4 @@
-import { Bell, CloudRain, Home, Map, User } from "lucide-react"
+import { Bell, CloudRain, Home, Map, RadioTower, User } from "lucide-react"
 import type { Screen, IconType } from "../../types/navigation"
 import "./BottomNav.css"
 
@@ -13,21 +13,22 @@ export function BottomNav({
     label: string
     icon: IconType
     screen: Screen
-    badge?: string
   }[] = [
     { label: "Início", icon: Home, screen: "home" },
     { label: "Áreas", icon: Map, screen: "areas" },
     { label: "Clima", icon: CloudRain, screen: "weather" },
-    { label: "Alertas", icon: Bell, screen: "alerts", badge: "2" },
+    { label: "Alertas", icon: Bell, screen: "alerts" },
+    { label: "Dispositivos", icon: RadioTower, screen: "devices" },
     { label: "Perfil", icon: User, screen: "profile" },
   ]
   return (
-    <nav className="bottom-nav">
+    <nav className="bottom-nav" aria-label="Navegação principal">
       {items.map((item) => {
         const active =
           screen === item.screen ||
+          (item.screen === "devices" && screen === "new-station") ||
           (item.screen === "areas" &&
-            ["area", "station", "new-area", "new-station", "crop"].includes(
+            ["area", "station", "new-area", "crop"].includes(
               screen,
             )) ||
           (item.screen === "weather" && (screen === "weather-detail" || screen === "live-weather"))
@@ -40,7 +41,6 @@ export function BottomNav({
           >
             <span className="nav-icon">
               <Icon size={21} strokeWidth={active ? 2.5 : 2} />
-              {item.badge && <i>{item.badge}</i>}
             </span>
             <span>{item.label}</span>
           </button>

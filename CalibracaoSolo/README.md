@@ -25,7 +25,7 @@ O cálculo aceita a polaridade observada nas referências. Valores inválidos, i
 
 **0 e 100 são os extremos escolhidos para esta montagem. Não representam porcentagem real de água no solo, umidade relativa do ar, capacidade de campo ou limites de irrigação.** Saturação e capacidade de campo são condições diferentes. Não há classificação automática seco/bom/molhado nem limiar de irrigação neste código.
 
-O índice é mostrado **apenas no Serial da Station**. O JSON LoRa e a API continuam recebendo `soil_raw`: isso preserva o protocolo e o limite de 229 bytes do pacote existente. O Access Point e a IA continuam tratando o solo como ADC bruto. Não foi alterado o frontend experimental.
+Quando as referências são gravadas no firmware, a Station mostra o índice no Serial e envia `soil_index_pct` no pacote LoRa. A telemetria preserva `soil_raw`. Quando as referências são salvas no app, o AgroSense calcula o índice a partir de `soil_raw` nas leituras que ainda não trazem `soil_index_pct`.
 
 Para obter teor de água adequado a uma análise quantitativa do TCC, obtenha várias amostras com umidades conhecidas por método gravimétrico, ajuste uma curva específica para o solo/sensor e valide com amostras independentes. Conversão gravimétrica para volumétrica também exige densidade aparente. A normalização de dois pontos não substitui essa etapa.
 

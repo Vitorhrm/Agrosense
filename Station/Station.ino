@@ -38,6 +38,7 @@ SensorReadings sensors; // Leitura dos sensores ambientais.
 BleProvisioning provisioning(radio);
 PendingCollections pendingCollections;
 char bootId[17]{};
+bool collectedOnBoot = false;
 bool radioReady = false; // Configuracao do modem confirmada.
 
 
@@ -183,11 +184,14 @@ void setup() {
   esp_fill_random(random, sizeof(random));
   LoraAuth::encode(random, sizeof(random), bootId);
 
-  // Despertar normal nao inicializa BLE. Wi-Fi nao e usado na Station.
-  if (timerWake && provisioning.loraNetwork().enabled()) {
+  // Uma Station já configurada mede também no primeiro boot, sem esperar o Bluetooth.
+  collectedOnBoot = provisioning.loraNetwork().enabled();
+  if (collectedOnBoot) {
     collectAndSend();
-    sleepStation();
-    return;
+    if (timerWake) {
+      sleepStation();
+      return;
+    }
   }
   provisioning.begin("AgroSense-Station", false, NODE_ID, radioReady);
 }
@@ -201,7 +205,7 @@ void loop() {
   provisioning.update();
   if (provisioning.configurationFinished()) {
     if (BLEDevice::getInitialized()) BLEDevice::deinit(false);
-    collectAndSend();
+    if (!collectedOnBoot) collectAndSend();
     sleepStation();
   }
   delay(1);

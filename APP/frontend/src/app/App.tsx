@@ -4,43 +4,49 @@ import type { Screen } from "../types/navigation"
 import type { AuthUser } from "../features/auth/auth.types"
 import { authService } from "../features/auth/auth.service"
 import { errorMessage } from "../features/auth/auth.errors"
-import "./App.css"
-import { areas } from "../data/demo"
-import { WeatherScreen } from "../screens/WeatherScreen/WeatherScreen"
-import { HistoryScreen } from "../screens/HistoryScreen/HistoryScreen"
+import { AppShell } from "../components/AppShell/AppShell"
+import { DeviceSetupSection } from "../components/DeviceSetupSection/DeviceSetupSection"
+import { stationStatus, useDashboard } from "../features/dashboard/dashboard"
+import { TopBar } from "../components/TopBar/TopBar"
 import { Register } from "../screens/Register/Register"
-import { AlertsScreen } from "../screens/AlertsScreen/AlertsScreen"
-import { WeatherDetail } from "../screens/WeatherDetail/WeatherDetail"
 import { NewStation } from "../screens/NewStation/NewStation"
 import { CropScreen } from "../screens/CropScreen/CropScreen"
 import { Login } from "../screens/Login/Login"
 import { ProfileScreen } from "../screens/ProfileScreen/ProfileScreen"
-import { AreasScreen } from "../screens/AreasScreen/AreasScreen"
 import { HomeScreen } from "../screens/HomeScreen/HomeScreen"
-import { StationScreen } from "../screens/StationScreen/StationScreen"
-import { AreaScreen } from "../screens/AreaScreen/AreaScreen"
-import { NewArea } from "../screens/NewArea/NewArea"
 import { TelemetryScreen } from "../screens/TelemetryScreen/TelemetryScreen"
+import { AreaScreen, AreasScreen, AreaClimateScreen } from "../screens/AreaScreen/AreaScreen"
+import { AssessmentProvider } from "../features/assessment/AssessmentProvider"
+import "./App.css"
 
-const allowedScreens: Screen[] = ["login", "register", "home", "areas", "area", "station", "weather", "weather-detail", "alerts", "profile", "new-area", "new-station", "crop", "history", "telemetry", "live-weather"]
+const screens = ["login", "register", "home", "devices", "areas", "area", "crop", "weather", "alerts", "profile", "new-area", "new-station", "telemetry"] as const
+type ActiveScreen = typeof screens[number]
+const previousScreens = new Map<string, ActiveScreen>([
+  ["station", "telemetry"],
+  ["weather-detail", "weather"], ["live-weather", "weather"], ["history", "alerts"],
+])
 const isPublicScreen = (screen: Screen) => screen === "login" || screen === "register"
 
 export default function App() {
-  const [selectedArea, setSelectedArea] = useState(() => areas.find(area => area.name === window.history.state?.areaName) ?? areas[0])
-  const [screen, setScreen] = useState<Screen>("login")
+  const [screen, setScreen] = useState<ActiveScreen>("login")
   const [deviceRole, setDeviceRole] = useState<DeviceRole>()
+  const [selectedAreaId, setSelectedAreaId] = useState<string>()
   const [user, setUser] = useState<AuthUser | null>(null)
   const [loading, setLoading] = useState(true)
   const [sessionError, setSessionError] = useState("")
 
-  const navigate = (next: Screen, replace = false, areaName = selectedArea.name, role?: DeviceRole) => {
-    if (replace) window.history.replaceState({ screen: next, areaName, deviceRole: role }, "", `#${next}`)
-    else window.history.pushState({ screen: next, areaName, deviceRole: role }, "", `#${next}`)
+  const navigate = (next: ActiveScreen, replace = false, role?: DeviceRole, areaId?: string) => {
+    if (replace) window.history.replaceState({ screen: next, deviceRole: role, areaId }, "", `#${next}`)
+    else window.history.pushState({ screen: next, deviceRole: role, areaId }, "", `#${next}`)
     setScreen(next)
     setDeviceRole(role)
+    setSelectedAreaId(areaId)
     window.scrollTo({ top: 0, behavior: "smooth" })
   }
-  // O evento INITIAL_SESSION também restaura a sessão ao reabrir o aplicativo.
+
+  const safeScreen = (requested: ActiveScreen) =>
+    !user && !isPublicScreen(requested) ? "login" : user && isPublicScreen(requested) ? "home" : requested
+
   useEffect(() => {
     try {
       return authService.subscribe(session => {
@@ -57,12 +63,11 @@ export default function App() {
     if (loading) return
     const update = () => {
       const hash = window.location.hash.slice(1)
-      const requested = allowedScreens.find(item => item === hash) || (user ? "home" : "login")
-      const safe = !user && !isPublicScreen(requested) ? "login" : user && isPublicScreen(requested) ? "home" : requested
-      const area = areas.find(item => item.name === window.history.state?.areaName) ?? areas[0]
-      setSelectedArea(area)
+      const next = safeScreen(screens.find(item => item === hash) ?? previousScreens.get(hash) ?? (user ? "home" : "login"))
       const role = window.history.state?.deviceRole
-      navigate(safe, true, area.name, safe === "new-station" && (role === "receiver" || role === "transmitter") ? role : undefined)
+      const areaId = window.history.state?.areaId
+      navigate(next, true, next === "new-station" && (role === "receiver" || role === "transmitter") ? role : undefined,
+        (next === "area" || next === "crop") && typeof areaId === "string" ? areaId : undefined)
     }
     update()
     window.addEventListener("popstate", update)
@@ -70,36 +75,48 @@ export default function App() {
     return () => { window.removeEventListener("popstate", update); window.removeEventListener("hashchange", update) }
   }, [user, loading])
 
-  const go = (next: Screen) => navigate(!user && !isPublicScreen(next) ? "login" : user && isPublicScreen(next) ? "home" : next)
-  const openAreaScreen = (next: "area" | "station" | "weather-detail", name: string) => {
-    const area = areas.find(item => item.name === name) ?? areas[0]
-    setSelectedArea(area)
-    navigate(next, false, area.name)
-  }
-  const openArea = (name: string) => openAreaScreen("area", name)
-  const openForecast = (name: string) => openAreaScreen("weather-detail", name)
+  const go = (next: Screen) => navigate(safeScreen(previousScreens.get(next) ?? (next as ActiveScreen)))
+  const openArea = (id: string) => navigate("area", false, undefined, id)
   const handleLogin = (newUser: AuthUser) => { setSessionError(""); setUser(newUser); navigate("home", true) }
   const handleLogout = () => { setUser(null); navigate("login", true) }
   if (loading) return <div className="session-loading">Carregando...</div>
 
-  const screens: Record<Screen, ReactNode> = {
+  const views: Record<ActiveScreen, ReactNode> = {
     login: <Login go={go} onLogin={handleLogin} />,
     register: <Register go={go} onLogin={handleLogin} />,
-    home: <HomeScreen go={go} user={user} onOpenArea={openArea} onAddDevice={role => navigate("new-station", false, selectedArea.name, role)} />,
-    areas: <AreasScreen go={go} onOpenArea={openArea} />,
-    area: <AreaScreen key={selectedArea.name} go={go} area={selectedArea} />,
-    station: <StationScreen go={go} />,
-    weather: <WeatherScreen go={go} onOpenForecast={openForecast} />,
-    "weather-detail": <WeatherDetail go={go} area={selectedArea} />,
-    alerts: <AlertsScreen go={go} onOpenArea={openArea} onOpenForecast={openForecast} onOpenStation={name => openAreaScreen("station", name)} />,
+    home: <HomeScreen go={go} user={user} onAddDevice={role => navigate("new-station", false, role)} onOpenArea={openArea} />,
+    devices: <AppShell screen="devices" go={go}>
+      <TopBar title="Dispositivos" />
+      <section className="page">
+        <DeviceSetupSection onAddAccessPoint={() => navigate("new-station", false, "receiver")} onAddStation={() => navigate("new-station", false, "transmitter")} />
+      </section>
+    </AppShell>,
+    areas: user && <AreasScreen go={go} userId={user.id} openArea={openArea} />,
+    area: user && <AreaScreen key={selectedAreaId} go={go} userId={user.id} areaId={selectedAreaId} editArea={id => navigate("crop", false, undefined, id)} />,
+    crop: user && <CropScreen key={selectedAreaId} go={go} initialAreaId={selectedAreaId} onBack={() => selectedAreaId ? openArea(selectedAreaId) : go("areas")} />,
+    weather: user && <AreaClimateScreen go={go} userId={user.id} openArea={openArea} />,
+    alerts: <LiveAlerts go={go} userId={user?.id} />,
     profile: <ProfileScreen go={go} user={user} onLogout={handleLogout} />,
-    "new-area": <NewArea go={go} />,
+    "new-area": user && <CropScreen key={user.id + ":new"} go={go} mode="new" onBack={() => go("areas")} />,
     "new-station": user && <NewStation key={`${user.id}:${deviceRole ?? ""}`} go={go} userId={user.id} initialRole={deviceRole} />,
-    crop: user && <CropScreen key={user.id} go={go} />,
-    "live-weather": user && <CropScreen key={user.id + ":weather"} go={go} mode="weather" />,
-    history: <HistoryScreen go={go} />,
     telemetry: user && <TelemetryScreen key={user.id} userId={user.id} go={go} />,
   }
-  const visible = !user && !isPublicScreen(screen) ? "login" : screen
-  return <>{sessionError && <div className="session-error" role="alert">{sessionError}</div>}{screens[visible]}</>
+  return <>{sessionError && <div className="session-error" role="alert">{sessionError}</div>}{user ? <AssessmentProvider key={user.id} userId={user.id}>{views[safeScreen(screen)]}</AssessmentProvider> : views[safeScreen(screen)]}</>
+}
+
+function LiveAlerts({ go, userId }: { go: (screen: Screen) => void; userId?: string }) {
+  const { data, loading, error } = useDashboard(userId)
+  const offline = data.stations.filter(station => stationStatus(station) === "offline")
+  return <AppShell screen="alerts" go={go}>
+    <TopBar title="Alertas" />
+    <section className="page crop-management">
+      {loading ? <p role="status">Consultando estações…</p> :
+        error ? <p role="alert">Não foi possível consultar os alertas.</p> :
+        offline.length ? offline.map(station => <article key={station.node} className="crop-config">
+          <h2>{station.node} offline</h2>
+          <p>Última leitura em {new Date(station.received_at ?? "").toLocaleString("pt-BR")}.</p>
+          <button type="button" onClick={() => go("telemetry")}>Ver leituras</button>
+        </article>) : <p>Nenhuma estação com atraso superior a duas horas.</p>}
+    </section>
+  </AppShell>
 }

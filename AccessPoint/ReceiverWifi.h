@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <WiFi.h>
+#include <atomic>
 #include "ProvisioningSettings.h"
 
 #if __has_include("WifiConfig.local.h")
@@ -24,6 +25,20 @@ class ReceiverWifi {
       Serial.println("Wi-Fi nao configurado. Configure por Bluetooth ou WifiConfig.local.h.");
       return;
     }
+    if (!observing_) {
+      WiFi.onEvent([this](arduino_event_id_t, arduino_event_info_t event) {
+        switch (event.wifi_sta_disconnected.reason) {
+          case WIFI_REASON_AUTH_FAIL:
+            failure_.store(Failure::authentication);
+            break;
+          case WIFI_REASON_NO_AP_FOUND:
+            if (failure_.load() == Failure::none) failure_.store(Failure::notFound);
+            break;
+        }
+      }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
+      observing_ = true;
+    }
+    failure_.store(Failure::none);
     WiFi.persistent(false); // Evita gravar as credenciais na memoria flash a cada tentativa.
     WiFi.mode(WIFI_STA);
     WiFi.setAutoReconnect(false); // As tentativas sao controladas pelo intervalo abaixo.
@@ -54,7 +69,19 @@ class ReceiverWifi {
   // Disponivel para o futuro envio HTTPS; conexao ao roteador nao garante acesso a internet.
   bool isConnected() const { return enabled_ && WiFi.status() == WL_CONNECTED && WiFi.localIP() != IPAddress(0, 0, 0, 0); }
 
+  const char* connectionError() const {
+    switch (failure_.load()) {
+      case Failure::authentication: return "wifi_auth_failed";
+      case Failure::notFound: return "wifi_network_not_found";
+      default: return "wifi_connection_timeout";
+    }
+  }
+
  private:
+  enum class Failure : uint8_t { none, authentication, notFound };
+  std::atomic<Failure> failure_{Failure::none};
+  bool observing_ = false;
+
   // Solicita conexao e devolve o controle imediatamente, sem aguardar DHCP.
   void startConnection() {
     lastAttemptMs_ = millis();

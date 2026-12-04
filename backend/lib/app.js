@@ -2,7 +2,8 @@ import {randomUUID} from 'node:crypto';
 import {AppError, validateNode, validateReading, summarizeReadings} from './domain.js';
 import {dashboardConfigured, equalSecret, sessionToken, requireDashboard, requireIngest, requireSameOrigin} from './auth.js';
 import {createStore} from './store.js';
-import {generateSummary} from './ai.js';
+import {generateSummary, generateAreaAssessment} from './ai.js';
+import {assessArea} from './assessment.js';
 import {createForecast} from './forecast.js';
 
 const json = (body, status = 200, headers = {}) => Response.json(body, {status, headers: {'Cache-Control': 'no-store', ...headers}});
@@ -25,18 +26,35 @@ async function readJsonBody(request) {
   catch { throw new AppError(400, 'JSON inválido.'); }
 }
 
-export function createApp({env = process.env, storeFactory = createStore, ai = generateSummary, forecastFetch} = {}) {
+export function createApp({env = process.env, storeFactory = createStore, ai = generateSummary, areaAI = generateAreaAssessment, forecastFetch} = {}) {
   const forecast = createForecast(forecastFetch);
   return async function handle(request) {
     const url = new URL(request.url), route = url.pathname;
     const isForecast = route === '/api/forecast' && request.method === 'GET';
-    const cors = isForecast ? {'Access-Control-Allow-Origin': '*'} : {};
+    const origin = request.headers.get('origin');
+    const appCors = route === '/api/area-assessment' && origin === 'https://appassets.androidplatform.net';
+    const cors = isForecast ? {'Access-Control-Allow-Origin': '*'} : appCors ? {
+      'Access-Control-Allow-Origin': origin, 'Access-Control-Allow-Methods': 'POST, OPTIONS',
+      'Access-Control-Allow-Headers': 'Authorization, Content-Type', 'Vary': 'Origin',
+    } : {};
     try {
       if (route === '/api/health' && request.method === 'GET') return json({ok: true});
       if (isForecast) {
         const {payload, expiresAt} = await forecast(url.searchParams);
         const maxAge = Math.max(0, Math.floor((expiresAt - Date.now()) / 1000));
         return json(payload, 200, {...cors, 'Cache-Control': `public, max-age=${maxAge}, s-maxage=${maxAge}`});
+      }
+      if (route === '/api/area-assessment') {
+        if (request.method === 'OPTIONS') return new Response(null, {status: 204, headers: cors});
+        if (request.method === 'POST') {
+          const token = /^Bearer ([A-Za-z0-9._-]+)$/.exec(request.headers.get('authorization') ?? '')?.[1];
+          if (!token || token.length > 8192) throw new AppError(401, 'Entre no aplicativo para analisar a área.');
+          const {area_id: areaId} = await readJsonBody(request);
+          if (typeof areaId !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(areaId)) {
+            throw new AppError(400, 'Selecione uma área válida.');
+          }
+          return json(await assessArea({store: storeFactory(env), token, areaId, forecast, areaAI, env}), 200, cors);
+        }
       }
       if (route === '/api/login' && request.method === 'POST') {
         requireSameOrigin(request);

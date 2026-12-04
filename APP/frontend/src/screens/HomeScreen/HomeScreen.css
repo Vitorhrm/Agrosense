@@ -1,22 +1,32 @@
-/* Estilos de HomeScreen. Padrões compartilhados estão em styles/shared.css. */
-.attention-banner { width: 100%; text-align: left; display: flex; align-items: center; gap: 11px; padding: 13px; border-radius: 16px; background: var(--red-100); border: 1px solid #f6cec9; }
-
-.attention-banner > span { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 12px; color: white; background: var(--red-500); flex: none; }
-
-.attention-banner > div { flex: 1; }
-
-.attention-banner strong { color: #7c2e28; font-size: 12px; }
-
-.attention-banner p { color: #9b5751; font-size: 10.5px; margin-top: 2px; }
-
-.attention-banner > svg { color: var(--red-700); }
-
-.summary-weather { padding: 20px 2px 15px; display: flex; justify-content: space-between; gap: 12px; align-items: end; }
-
-.summary-weather > div:first-child strong { display: block; font-size: 16px; margin-top: 4px; }
-
-.mini-summary { display: flex; flex-direction: column; align-items: end; gap: 4px; color: var(--muted); font-size: 9.5px; }
-
-.mini-summary span { display: flex; align-items: center; gap: 4px; }
-
-.attention-banner + .device-setup { margin-top: 12px; }
+.dashboard-heading {
+  background: linear-gradient(135deg, var(--forest-950), var(--forest-700));
+  color: white;
+  border-radius: 0 0 26px 26px;
+  padding: 24px 18px;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 14px;
+  align-items: center;
+}
+.dashboard-heading span { color: #bcf0d6; font-size: 11px; font-weight: 700; letter-spacing: .08em; }
+.dashboard-heading h1 { margin: 5px 0; font-size: 25px; }
+.dashboard-heading p { color: #e0f1ea; font-size: 13px; max-width: 42ch; }
+.dashboard-avatar { border: 1px solid #ffffff45; border-radius: 50%; min-width: 44px; min-height: 44px; color: white; background: #ffffff22; font-weight: 700; }
+.dashboard-alert { grid-column: 1 / -1; display: flex; gap: 10px; align-items: center; justify-content: space-between; text-align: left; padding: 12px; border: 1px solid #ffffff35; border-radius: 14px; color: white; background: #ffffff1c; }
+.dashboard-page { display: grid; gap: 14px; }
+.dashboard-indicators { display: grid; gap: 8px; }
+.dashboard-indicators > * { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; text-align: left; }
+.dashboard-indicators strong, .dashboard-indicators small { display: block; }
+.dashboard-indicators small { color: var(--muted); }
+.dashboard-indicator-icon { display: grid; place-items: center; background: var(--leaf-100); color: var(--forest-800); width: 37px; height: 37px; border-radius: 11px; flex: none; }
+.dashboard-indicators > button .dashboard-indicator-icon { background: var(--amber-100); color: var(--amber-700); }
+.dashboard-list-title { margin: 0; }
+.dashboard-list-title h2 { font-size: 14px; text-transform: uppercase; letter-spacing: .055em; }
+.dashboard-list-title > span { color: var(--muted); font-size: 12px; }
+.area-title .dashboard-crop { color: var(--forest-700); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; margin-bottom: 4px; }
+.dashboard-recommend { color: var(--forest-900); background: var(--leaf-50); }
+@media (min-width: 800px) {
+  .dashboard-heading { padding: 28px; }
+  .dashboard-indicators { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .dashboard-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(235px, 1fr)); }
+}

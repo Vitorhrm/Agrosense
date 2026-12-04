@@ -263,7 +263,7 @@ Para mais estações, use `station1`, `station2`, `station3` etc. As transmissõ
 
 1. Abra `Station/Station.ino` mantendo todos os `.h` na mesma pasta.
 2. Selecione a placa e a porta do ESP32 conectado aos sensores e grave o sketch.
-3. Abra `AccessPoint/AccessPoint.ino`, selecione o outro ESP32 e grave-o.
+3. Abra `AccessPoint/AccessPoint.ino` e selecione o outro ESP32. Em **Tools > Partition Scheme**, escolha **Minimal SPIFFS (1.9MB APP with OTA/128KB SPIFFS)** antes de gravar. O Access Point precisa dessa partição maior porque reúne Wi-Fi, HTTPS e Bluetooth.
 4. Abra o Monitor Serial do Access Point a **115200 baud**.
 5. Confira a configuração do modem e as linhas JSON identificadas por `node`.
 
@@ -388,7 +388,7 @@ Na raiz, com suporte de placa e bibliotecas já instalados:
 
 ```sh
 arduino-cli compile --fqbn esp32:esp32:esp32 Station
-arduino-cli compile --fqbn esp32:esp32:esp32 Access Point
+arduino-cli compile --fqbn esp32:esp32:esp32:PartitionScheme=min_spiffs AccessPoint
 ```
 
 As compilações anteriores foram verificadas para `ESP32 Dev Module`. Também foram feitos testes de lógica com entradas simuladas durante o desenvolvimento: limites da escala RSSI, respostas AT, fragmentação UART, bytes RSSI especiais, identificação de estações, descarte/recuperação de pacotes, CRC e timeout do AHT20. Esse verificador auxiliar não integra uma suíte executável versionada neste repositório.

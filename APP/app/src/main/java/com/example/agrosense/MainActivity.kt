@@ -24,10 +24,10 @@ import androidx.webkit.WebViewFeature
 class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var provisioning: DeviceProvisioning
-    private var locationPrompt: GeolocationPermissions.Callback? = null
+    private var locationPrompt: Pair<String, GeolocationPermissions.Callback>? = null
     private val localOrigin = "https://appassets.androidplatform.net"
     private val locationPermissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-        locationPrompt?.invoke(localOrigin, hasLocationPermission(), false)
+        locationPrompt?.let { (origin, callback) -> callback.invoke(origin, hasLocationPermission(), false) }
         locationPrompt = null
     }
 
@@ -65,10 +65,10 @@ class MainActivity : AppCompatActivity() {
         webView.webChromeClient = object : WebChromeClient() {
             override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
                 when {
-                    origin != localOrigin || locationPrompt != null -> callback.invoke(origin, false, false)
+                    origin.removeSuffix("/") != localOrigin || locationPrompt != null -> callback.invoke(origin, false, false)
                     hasLocationPermission() -> callback.invoke(origin, true, false)
                     else -> {
-                        locationPrompt = callback
+                        locationPrompt = origin to callback
                         locationPermissions.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                     }
                 }

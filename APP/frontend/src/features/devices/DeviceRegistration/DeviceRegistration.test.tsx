@@ -209,8 +209,8 @@ it("lista redes do Access Point e mantém o Bluetooth após falha de conexão", 
   await actions.type(screen.getByLabelText("Senha da rede Wi-Fi"), "senha-teste")
   await actions.click(screen.getByRole("button", { name: "Salvar no dispositivo" }))
   const disconnects = bridge.disconnect.mock.calls.length
-  emit({ type: "message", payload: { ok: false, error: "wifi_connection_failed" } })
-  expect(await screen.findByRole("alert")).toHaveTextContent(/não conectou ao Wi-Fi/)
+  emit({ type: "message", payload: { ok: false, error: "wifi_auth_failed" } })
+  expect(await screen.findByRole("alert")).toHaveTextContent(/Senha do Wi-Fi incorreta/)
   expect(bridge.disconnect).toHaveBeenCalledTimes(disconnects)
   expect(cloud.upsert).not.toHaveBeenCalled()
 })

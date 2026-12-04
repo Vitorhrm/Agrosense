@@ -2,6 +2,7 @@ import {AppError} from './domain.js';
 
 const FORECAST_URL = 'https://api.open-meteo.com/v1/forecast';
 const FORECAST_DAYS = 7;
+const HISTORY_DAYS = 3;
 const DAY_SECONDS = 86400;
 const CACHE_TTL_MS = 15 * 60 * 1000;
 const CACHE_CAPACITY = 128;
@@ -34,7 +35,7 @@ function parseForecast(data, now) {
       !Number.isInteger(offset) || Math.abs(offset) > 14 * 3600 ||
       !Number.isInteger(current?.time) || Math.abs(current.time * 1000 - now) > 2 * 3600 * 1000 ||
       !Number.isFinite(current.temperature_2m) || !validWeatherCode(current.weather_code) ||
-      !['time', ...DAILY_FIELDS].every(field => Array.isArray(daily?.[field]) && daily[field].length === FORECAST_DAYS)) {
+      !['time', ...DAILY_FIELDS].every(field => Array.isArray(daily?.[field]) && daily[field].length === FORECAST_DAYS + HISTORY_DAYS)) {
     throw invalidForecast();
   }
   try {
@@ -51,7 +52,7 @@ function parseForecast(data, now) {
     const probability = daily.precipitation_probability_max[index];
     const precipitation = daily.precipitation_sum[index];
     const weather = daily.weather_code[index];
-    if (time !== firstDay + index * DAY_SECONDS || !Number.isFinite(min) || !Number.isFinite(max) || min > max ||
+    if (time !== firstDay + (index - HISTORY_DAYS) * DAY_SECONDS || !Number.isFinite(min) || !Number.isFinite(max) || min > max ||
         !validPrecipitation(probability, 100) || !validPrecipitation(precipitation, Infinity) || !validWeatherCode(weather)) {
       throw invalidForecast();
     }
@@ -69,7 +70,7 @@ function parseForecast(data, now) {
         time: new Date(current.time * 1000).toISOString(),
         temp_c: current.temperature_2m, weather_code: current.weather_code,
       },
-      daily: days,
+      daily: days.slice(HISTORY_DAYS), history: days.slice(0, HISTORY_DAYS),
     },
   };
 }
@@ -82,7 +83,7 @@ export function createForecast(fetchForecast = fetch) {
     const url = new URL(FORECAST_URL);
     url.search = new URLSearchParams({
       latitude, longitude, timezone: 'auto', timeformat: 'unixtime',
-      temperature_unit: 'celsius', precipitation_unit: 'mm', forecast_days: String(FORECAST_DAYS),
+      temperature_unit: 'celsius', precipitation_unit: 'mm', forecast_days: String(FORECAST_DAYS), past_days: String(HISTORY_DAYS),
       current: 'temperature_2m,weather_code', daily: DAILY_FIELDS.join(','),
     });
     let response;

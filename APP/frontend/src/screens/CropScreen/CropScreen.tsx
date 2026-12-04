@@ -2,33 +2,20 @@ import { useEffect, useState, type FormEvent } from "react"
 import { AppShell } from "../../components/AppShell/AppShell"
 import { TopBar } from "../../components/TopBar/TopBar"
 import { getSupabase } from "../../lib/supabase"
-import { hasSoilCalibration, SOIL_ADC_MAX, type SoilCalibration } from "../../lib/soilIndex"
+import { type SoilCalibration } from "../../lib/soilIndex"
 import type { Screen } from "../../types/navigation"
+import { captureStationLocation } from "../../features/devices/stationLocation"
 import { CropReference } from "./CropReference"
 import { AreaSoil } from "./AreaSoil"
+import { AreaAssessment } from "./AreaAssessment"
 import "./CropScreen.css"
 
-const textFields = [
-  ["name", "Nome da área", 80],
-  ["crop", "Cultura", 80],
-  ["stage", "Estágio da cultura", 80],
-  ["source", "Fonte técnica dos parâmetros", 300],
-  ["conditions", "Condições de aplicação (solo, sensor, manejo)", 600],
-] as const
-
-const numberFields = [
-  ["latitude", "Latitude (graus)", -90, 90],
-  ["longitude", "Longitude (graus)", -180, 180],
-  ["soil_min", "Limite inferior do solo", 0, 100],
-  ["soil_max", "Limite superior do solo", 0, 100],
-  ["rain_min_mm", "Volume mínimo de chuva (mm)", 0, 1000],
-  ["rain_window_hours", "Janela de chuva (horas)", 1, 168],
-  ["kc", "Coeficiente da cultura (Kc)", 0.01, 3],
-] as const
-
-type Area = { id: string; soil_unit: "relative_index" | "vwc_pct" | null }
-  & Record<typeof textFields[number][0], string | null>
-  & Record<typeof numberFields[number][0], number | null>
+type Area = {
+  id: string; name: string | null; crop: string | null
+  latitude: number | null; longitude: number | null
+  soil_unit: "relative_index" | "vwc_pct" | null
+  soil_min: number | null; soil_max: number | null
+}
 type Station = SoilCalibration & { node: string; area_id: string | null }
 type Forecast = {
   fetched_at: string
@@ -93,7 +80,7 @@ function AreaWeather({ area }: { area: Area }) {
 
   if (!source) return <p role="status">Consultando a localização da área…</p>
   if (source.error) return <p role="alert">Não foi possível consultar a localização da área.</p>
-  const { station } = source
+  const station = area.latitude == null || area.longitude == null ? source.station : null
   const { latitude, longitude } = station ?? area
   if (latitude === null || longitude === null) return <p>{station
     ? `A Station ${station.node} ainda não tem localização. Reabra seu cadastro no Android e salve no local da instalação.`
@@ -104,7 +91,7 @@ function AreaWeather({ area }: { area: Area }) {
   </>
 }
 
-export function CropScreen({ go, mode = "manage" }: { go: (screen: Screen) => void; mode?: "manage" | "weather" | "new" }) {
+export function CropScreen({ go, mode = "manage", initialAreaId, onBack }: { go: (screen: Screen) => void; mode?: "manage" | "weather" | "new"; initialAreaId?: string; onBack?: () => void }) {
   const [areas, setAreas] = useState<Area[]>([])
   const [stations, setStations] = useState<Station[]>([])
   const [selected, setSelected] = useState("")
@@ -129,7 +116,7 @@ export function CropScreen({ go, mode = "manage" }: { go: (screen: Screen) => vo
         if (areaRows.error || stationRows.error) throw new Error()
         setAreas(areaRows.data)
         setStations(stationRows.data)
-        setSelected(mode === "new" ? "" : areaRows.data[0]?.id ?? "")
+        setSelected(mode === "new" ? "" : (areaRows.data.find(item => item.id === initialAreaId)?.id ?? areaRows.data[0]?.id ?? ""))
       } catch {
         if (!controller.signal.aborted) setError("Não foi possível carregar as áreas. Confira a conexão e reabra a tela.")
       } finally {
@@ -138,46 +125,55 @@ export function CropScreen({ go, mode = "manage" }: { go: (screen: Screen) => vo
     }
     void load()
     return () => controller.abort()
-  }, [mode])
+  }, [mode, initialAreaId])
+
+  function nextAreaName(crop: string) {
+    const base = `Área de ${crop.toLocaleLowerCase("pt-BR")}`
+    const names = new Set(areas.map(item => item.name?.toLocaleLowerCase("pt-BR")))
+    let name = base
+    for (let suffix = 2; names.has(name.toLocaleLowerCase("pt-BR")); suffix++) {
+      name = `${base} ${suffix}`
+    }
+    return name
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const data = new FormData(event.currentTarget)
     const text = (field: string) => String(data.get(field) ?? "").trim() || null
-    const numbers = Object.fromEntries(numberFields.map(([field]) => [field, text(field) === null ? null : Number(text(field))]))
-    const record = { ...Object.fromEntries(textFields.map(([field]) => [field, text(field)])), ...numbers, soil_unit: text("soil_unit") }
+    const crop = text("crop")
+    const name = area ? text("name") : crop && nextAreaName(crop)
     setError("")
     setStatus("")
-    if (!text("name") || !text("crop")) {
-      setError("Informe o nome da área e a cultura.")
+    if (!name || !crop) {
+      setError("Informe o nome da área e selecione uma cultura.")
       return
     }
-    if ((numbers.latitude === null) !== (numbers.longitude === null)) {
-      setError("Preencha latitude e longitude juntas.")
+    const cropChanged = crop !== area?.crop
+    const catalogFields = {
+      stage: "Meio do ciclo (referência)",
+      kc: Number(text("kc")),
+      source: text("source"),
+      conditions: "Kc indicativo da FAO para umidade do ar e vento moderados. Ajuste ao clima e ao manejo local.",
+      soil_unit: null, soil_min: null, soil_max: null, rain_min_mm: null, rain_window_hours: null,
+    }
+    if (cropChanged && (!catalogFields.kc || !catalogFields.source)) {
+      setError("Selecione uma cultura do catálogo.")
       return
     }
-    if ([numbers.soil_min, numbers.soil_max, record.soil_unit].some(value => value !== null) &&
-      (numbers.soil_min === null || numbers.soil_max === null || !record.soil_unit || numbers.soil_min >= numbers.soil_max)) {
-      setError("Informe a unidade e os dois limites do solo. O inferior deve ser menor que o superior.")
-      return
-    }
-    if ((numbers.rain_min_mm === null) !== (numbers.rain_window_hours === null)) {
-      setError("Informe o volume mínimo de chuva e a janela em horas juntos.")
-      return
-    }
-    if ([numbers.soil_min, numbers.rain_min_mm, numbers.kc].some(value => value !== null) && (!text("source") || !text("conditions"))) {
-      setError("Registre a fonte técnica e as condições de aplicação dos parâmetros.")
-      return
-    }
+    const needsLocation = area?.latitude == null || area?.longitude == null
     setBusy(true)
     try {
+      if (needsLocation) setStatus("Obtendo localização do celular…")
+      const location = needsLocation ? await captureStationLocation() : undefined
+      const record = { name, crop, ...(cropChanged ? catalogFields : {}), ...location }
       const table = getSupabase().from("agro_areas")
       const query = area ? table.update(record).eq("id", area.id) : table.insert(record)
       const { data: saved, error: failure } = await query.select().single()
       if (failure) throw failure
       setAreas(items => [...items.filter(item => item.id !== saved.id), saved].sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")))
       setSelected(saved.id)
-      setStatus("Área salva.")
+      setStatus(needsLocation && !location ? "Área salva. Localização pendente. Salve novamente para tentar obter pelo GPS." : "Área salva.")
     } catch {
       setError("Não foi possível salvar a área. Verifique os dados e tente novamente.")
     } finally {
@@ -202,35 +198,8 @@ export function CropScreen({ go, mode = "manage" }: { go: (screen: Screen) => vo
     }
   }
 
-  async function calibrate(event: FormEvent<HTMLFormElement>, node: string) {
-    event.preventDefault()
-    const values = new FormData(event.currentTarget)
-    const dry = values.get("dry_adc")
-    const wet = values.get("wet_adc")
-    const calibration = { dry_adc: dry ? Number(dry) : null, wet_adc: wet ? Number(wet) : null }
-    setError("")
-    setStatus("")
-    const reset = calibration.dry_adc === null && calibration.wet_adc === null
-    if (!reset && !hasSoilCalibration(calibration)) {
-      setError(`Informe dois valores ADC inteiros e diferentes entre 0 e ${SOIL_ADC_MAX}, ou deixe ambos em branco.`)
-      return
-    }
-    setBusy(true)
-    try {
-      const { data, error: failure } = await getSupabase().from("agro_station_access")
-        .update(calibration).eq("node", node).select("node,area_id,dry_adc,wet_adc").single()
-      if (failure) throw failure
-      setStations(items => items.map(item => item.node === node ? data : item))
-      setStatus("Calibração salva.")
-    } catch {
-      setError("Não foi possível salvar a calibração.")
-    } finally {
-      setBusy(false)
-    }
-  }
-
   if (mode === "weather") return <AppShell screen="live-weather" go={go}>
-    <TopBar title="Clima" subtitle="Previsão por área" />
+    <TopBar title="Clima das áreas" subtitle="Previsão por área" />
     <section className="page crop-management">
       {loading ? <p role="status">Carregando áreas…</p> : error ? <p role="alert">{error}</p> : <>
         {areas.length > 0 ? <label>Área
@@ -239,13 +208,14 @@ export function CropScreen({ go, mode = "manage" }: { go: (screen: Screen) => vo
           </select>
         </label> : <p>Cadastre uma área para consultar a previsão.</p>}
         {area && <AreaWeather key={area.id} area={area} />}
+        {area && <AreaAssessment key={area.id} areaId={area.id} />}
         <button type="button" onClick={() => go("areas")}>Gerenciar áreas</button>
       </>}
     </section>
   </AppShell>
 
   return <AppShell screen="crop" go={go}>
-    <TopBar title="Áreas e culturas" back onBack={() => go("home")} />
+    <TopBar title={mode === "new" ? "Nova área" : "Configurar área"} back onBack={onBack ?? (() => go("areas"))} />
     <section className="page crop-management">
       {error && <p role="alert">{error}</p>}
       {status && <p role="status">{status}</p>}
@@ -263,28 +233,11 @@ export function CropScreen({ go, mode = "manage" }: { go: (screen: Screen) => vo
         <form key={selected} className="crop-config" onSubmit={save}>
           <h2>{area ? "Configurar área" : "Cadastrar área"}</h2>
           <fieldset disabled={busy}>
-            {textFields.slice(0, 3).map(([name, label, maxLength]) =>
-              <label key={name}>{label}<input name={name} defaultValue={area?.[name] ?? ""} maxLength={maxLength} required={name === "name" || name === "crop"} /></label>)}
-            {numberFields.slice(0, 2).map(([name, label, min, max]) =>
-              <label key={name}>{label}<input name={name} type="number" step="any" min={min} max={max} defaultValue={area?.[name] ?? ""} /></label>)}
+            {area && <label>Nome da área<input name="name" defaultValue={area.name ?? ""} maxLength={80} required /></label>}
+            <CropReference current={area?.crop ?? ""} />
           </fieldset>
-          <h2>Parâmetros da cultura</h2>
-          <fieldset disabled={busy}><CropReference /></fieldset>
-          <p>Os limites dependem do solo, da cultura e da instalação. As leituras brutas em ADC não são comparadas com estes limites.</p>
-          <fieldset disabled={busy}>
-            <label>Escala do solo
-              <select name="soil_unit" defaultValue={area?.soil_unit ?? ""}>
-                <option value="">Sem escala configurada</option>
-                <option value="relative_index">Índice relativo (0–100)</option>
-                <option value="vwc_pct">Teor volumétrico calibrado (%)</option>
-              </select>
-            </label>
-            {numberFields.slice(2).map(([name, label, min, max]) =>
-              <label key={name}>{label}<input name={name} type="number" step="any" min={min} max={max} defaultValue={area?.[name] ?? ""} /></label>)}
-            {textFields.slice(3).map(([name, label, maxLength]) =>
-              <label key={name}>{label}<textarea name={name} maxLength={maxLength} defaultValue={area?.[name] ?? ""} /></label>)}
-          </fieldset>
-          <button type="submit" disabled={busy}>Salvar área</button>
+          {area && <p>{area.latitude == null || area.longitude == null ? "Localização pendente. O app tenta obtê-la ao salvar." : "Localização cadastrada."}</p>}
+          <button type="submit" disabled={busy}>{area ? "Salvar área" : "Criar área"}</button>
         </form>
         {area && <section className="crop-config">
           <h2>Estações</h2>
@@ -295,18 +248,12 @@ export function CropScreen({ go, mode = "manage" }: { go: (screen: Screen) => vo
               {areas.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
             </select>
           </label>
-            <form className="crop-config" onSubmit={event => void calibrate(event, station.node)}>
-              <h3>Calibração do solo</h3>
-              <p>Use médias medidas com esta sonda e este solo. O resultado é um índice relativo.</p>
-              <label>Referência seca (ADC)<input name="dry_adc" type="number" step="1" min="0" max={SOIL_ADC_MAX} defaultValue={station.dry_adc ?? ""} disabled={busy} /></label>
-              <label>Referência saturada (ADC)<input name="wet_adc" type="number" step="1" min="0" max={SOIL_ADC_MAX} defaultValue={station.wet_adc ?? ""} disabled={busy} /></label>
-              <button type="submit" disabled={busy}>Salvar calibração</button>
-            </form>
           </div>)}
           <button type="button" onClick={() => go("telemetry")}>Ver leituras</button>
         </section>}
         {area && <AreaSoil key={area.id} unit={area.soil_unit} min={area.soil_min} max={area.soil_max}
           stations={stations.filter(station => station.area_id === area.id)} />}
+        {area && <AreaAssessment key={area.id} areaId={area.id} />}
       </>}
     </section>
   </AppShell>

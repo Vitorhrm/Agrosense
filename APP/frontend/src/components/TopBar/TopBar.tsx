@@ -1,5 +1,5 @@
 import { type ReactNode } from "react"
-import { ArrowLeft, Bell } from "lucide-react"
+import { ArrowLeft } from "lucide-react"
 import { Logo } from "../../components/Logo/Logo"
 import "./TopBar.css"
 
@@ -31,15 +31,7 @@ export function TopBar({
           {subtitle && <p>{subtitle}</p>}
         </div>
       </div>
-      {action || (
-        <button
-          className="icon-button notification-button"
-          aria-label="Notificações"
-        >
-          <Bell size={20} />
-          <span />
-        </button>
-      )}
+      {action}
     </header>
   )
 }

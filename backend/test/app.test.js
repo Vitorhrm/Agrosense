@@ -83,3 +83,21 @@ test('preserva índice relativo medido e rejeita índice fora da escala ou com s
     assert.throws(() => validateReading({...sample, ...invalid}));
   }
 });
+
+test('análise da área exige sessão e nunca usa leituras antigas', async () => {
+  let calls = 0;
+  const store = {
+    assessmentData: async (token, area) => {
+      assert.equal(token, 'sessao-app');
+      assert.equal(area, '12345678-1234-4123-8123-123456789abc');
+      return {area: {crop: 'Tomate'}, readings: [{received_at: '2020-01-01T00:00:00Z', temp_c: 25}], location: null};
+    },
+  };
+  const app = createApp({env, storeFactory: () => store, areaAI: async () => {calls++;}});
+  const body = {area_id: '12345678-1234-4123-8123-123456789abc'};
+  assert.equal((await app(request('/api/area-assessment', body))).status, 401);
+  const response = await app(request('/api/area-assessment', body, {Authorization: 'Bearer sessao-app'}));
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /leituras recentes/);
+  assert.equal(calls, 0);
+});

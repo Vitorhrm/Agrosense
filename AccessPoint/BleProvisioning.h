@@ -383,8 +383,9 @@ class BleProvisioning : private BLEServerCallbacks, private BLECharacteristicCal
       commitSettings(pendingSettings_);
       if (!configurationSaved_) wifi_.begin(settings_.wifi);
     } else {
+      const char* error = wifi_.connectionError();
       wifi_.begin(settings_.wifi);
-      if (!cancelled) sendError("wifi_connection_failed");
+      if (!cancelled) sendError(error);
     }
     pendingSettings_ = {};
   }

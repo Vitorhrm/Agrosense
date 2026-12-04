@@ -64,6 +64,7 @@ O Access Point sincroniza a hora por NTP e valida certificados HTTPS usando as a
 | Método e rota | Acesso | Resultado |
 | --- | --- | --- |
 | `GET /api/health` | Público | Verificação básica da API; não testa banco/IA |
+| `POST /api/area-assessment` | Sessão Supabase do app | Analisa as leituras recentes da área e a previsão do Open-Meteo com a NVIDIA |
 | `POST /api/login` | Senha do painel | Cookie HttpOnly, SameSite=Strict, Secure em HTTPS |
 | `POST /api/logout` | Navegador | Encerra sessão local |
 | `POST /api/readings` | `Authorization: Bearer INGEST_TOKEN` | Persiste coleta |

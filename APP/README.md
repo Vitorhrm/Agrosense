@@ -29,9 +29,9 @@ A autenticação e as regras do frontend ficam em TypeScript. O Kotlin está res
 
 A autenticação implementa cadastro com nome e sobrenome, login por e-mail e senha, restauração e renovação de sessão, logout no dispositivo atual e proteção das telas privadas. Quando o Supabase exige confirmação de e-mail, o cadastro apresenta a orientação correspondente e aguarda uma sessão válida.
 
-Na página inicial, **Telemetria** mostra as coletas das estações autorizadas e **Áreas e culturas** cadastra áreas e parâmetros no banco. Ao cadastrar uma Station vinculada no Android, autorize a captura da localização do celular no local de instalação. Em **Clima**, abra **Previsão das áreas cadastradas**. A previsão usa somente a primeira Station vinculada. Se ela não tiver localização, reabra o cadastro e salve novamente no local. Áreas sem Station podem usar coordenadas manuais. As telas originais identificam os dados de demonstração.
+Na barra inferior, **Áreas** abre as áreas da conta. Em **Estações**, use **Ver leituras** para consultar a telemetria. Use **Clima** para ver a previsão da área e solicitar **Analisar com IA** quando houver leituras recentes e coordenadas. A previsão usa a primeira Station vinculada. Se ela estiver sem coordenadas, salve a configuração novamente no Android, no local da instalação. Para áreas sem Station vinculada, use coordenadas manuais.
 
-Recuperação de senha, login social, integração com sensores e persistência dos dados agrícolas ainda não estão implementados.
+A análise combina as últimas coletas recebidas em até 35 minutos com a previsão diária do Open-Meteo. O índice relativo depende da calibração do sensor. A análise apoia a avaliação em campo. A rota da IA requer a sessão da conta e uma API AgroSense com NVIDIA configurada.
 
 ## Configurar dispositivos no Android
 

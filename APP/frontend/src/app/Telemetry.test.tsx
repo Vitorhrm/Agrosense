@@ -31,6 +31,7 @@ beforeEach(() => {
 })
 
 it("carrega as leituras recentes e atualiza a lista sem mostrar dados de demonstração", async () => {
+  window.history.replaceState(null, "", "/#telemetry")
   overrideTypes.mockResolvedValueOnce({
     error: null,
     data: [
@@ -40,7 +41,6 @@ it("carrega as leituras recentes e atualiza a lista sem mostrar dados de demonst
   }).mockResolvedValueOnce({ error: null, data: [] })
   const actions = userEvent.setup()
   render(<App />)
-  await actions.click(await screen.findByRole("button", { name: /telemetria/i }))
   expect(await screen.findByRole("heading", { name: "estacao-1" })).toBeInTheDocument()
   expect(screen.getByText("27,2 °C")).toBeInTheDocument()
   expect(screen.getByText("0")).toBeInTheDocument()
@@ -95,6 +95,7 @@ it("exibe o índice de solo somente com referências medidas válidas", async ()
   expect(screen.getByText("Sem calibração")).toBeInTheDocument()
   expect(from).toHaveBeenCalledWith("agro_station_access")
   expect(calibrationEq).toHaveBeenCalledWith("user_id", user.id)
+  window.history.replaceState(null, "", "/#telemetry")
   overrideTypes.mockResolvedValueOnce({ error: null, data: [] })
   const actions = userEvent.setup()
   await actions.selectOptions(screen.getByRole("combobox", { name: "Estação" }), "estacao-2")

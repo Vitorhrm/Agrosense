@@ -2,8 +2,18 @@ import { act, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { beforeEach, expect, it, vi } from "vitest"
 import type { AuthUser } from "../features/auth/auth.types"
-const mocks = vi.hoisted(() => ({ subscribe: vi.fn(), login: vi.fn(), signup: vi.fn(), logout: vi.fn() }))
+const mocks = vi.hoisted(() => ({ subscribe: vi.fn(), login: vi.fn(), signup: vi.fn(), logout: vi.fn(), latest: vi.fn(), getSession: vi.fn() }))
 vi.mock("../features/auth/auth.service", () => ({ authService: mocks }))
+vi.mock("../lib/supabase", () => ({
+  getSupabase: () => ({
+    auth: { getSession: mocks.getSession },
+    from: (table: string) => {
+      const rows = table === "agro_areas" ? [{ id: "tomato-area", name: "Bancada Tomate", crop: "Tomate", latitude: null, longitude: null }] : table === "agro_dashboard_stations" ? mocks.latest() ?? [] : []
+      const query = { abortSignal: async () => ({ data: rows, error: null }), order: () => query, maybeSingle: async () => ({ data: null, error: null }), eq: () => query }
+      return { select: () => query }
+    },
+  }),
+}))
 import App from "./App"
 const user: AuthUser = { id: "test", email: "test@example.com", firstName: "Ana", lastName: "Silva" }
 let listener: (user: AuthUser | null) => void
@@ -63,54 +73,26 @@ it("restaura sessão e faz logout no perfil", async () => {
 })
 
 
-it("mantém a área demonstrativa e abre a configuração Android sem vincular dados fictícios", async () => {
+it("mantém o início sem exemplos e sem os atalhos duplicados", async () => {
   mocks.subscribe.mockImplementation(callback => { callback(user); return vi.fn() })
   render(<App />)
-  const actions = userEvent.setup()
-  await actions.click(await screen.findByRole("button", { name: "Áreas" }))
-  await actions.click(screen.getByRole("button", { name: "Abrir Horta Leste" }))
-  expect(screen.getByRole("heading", { name: "Horta Leste" })).toBeInTheDocument()
-  await actions.click(screen.getByRole("button", { name: "Configurar dispositivos" }))
-  expect(screen.getByRole("region", { name: "Configuração de dispositivos" })).toBeInTheDocument()
-  expect(screen.getByText(/exige o aplicativo Android/)).toBeInTheDocument()
-  expect(screen.queryByText("Horta Leste")).not.toBeInTheDocument()
-  expect(window.history.state.areaName).toBe("Horta Leste")
+  expect(await screen.findByRole("heading", { name: "Dispositivos" })).toBeInTheDocument()
+  expect(await screen.findByRole("button", { name: "Abrir Bancada Tomate" })).toBeInTheDocument()
+  expect(screen.queryByText(/Talhão Norte|dados agrícolas de demonstração|alertas precisam/)).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Áreas e culturas" })).not.toBeInTheDocument()
+  expect(screen.queryByRole("button", { name: "Telemetria das estações" })).not.toBeInTheDocument()
 })
 
-
-it("abre uma área pelo teclado", async () => {
+it.each([
+  ["Áreas", "Áreas de cultivo"],
+  ["Clima", "Clima por área"],
+  ["Alertas", "Alertas"],
+])("abre a seção real pela aba %s", async (tab, heading) => {
   mocks.subscribe.mockImplementation(callback => { callback(user); return vi.fn() })
-  const actions = userEvent.setup()
   render(<App />)
-  await actions.click(await screen.findByRole("button", { name: "Áreas" }))
-  const card = screen.getByRole("button", { name: "Abrir Fazenda Sul" })
-  card.focus()
-  await actions.keyboard("{Enter}")
-  expect(window.history.state.areaName).toBe("Fazenda Sul")
-  expect(screen.getByRole("heading", { name: "Fazenda Sul", level: 1 })).toBeInTheDocument()
-})
-
-it("abre a previsão da área escolhida e mantém o contexto no histórico", async () => {
-  mocks.subscribe.mockImplementation(callback => { callback(user); return vi.fn() })
-  const actions = userEvent.setup()
-  render(<App />)
-  await actions.click(await screen.findByRole("button", { name: "Clima" }))
-  await actions.click(screen.getByRole("heading", { name: "Fazenda Sul" }))
-  expect(screen.getByRole("heading", { name: "Clima de Fazenda Sul" })).toBeInTheDocument()
-  expect(screen.getByText("31°")).toBeInTheDocument()
-  expect(window.history.state.areaName).toBe("Fazenda Sul")
-})
-
-it("abre a área do alerta de irrigação", async () => {
-  mocks.subscribe.mockImplementation(callback => { callback(user); return vi.fn() })
-  const actions = userEvent.setup()
-  render(<App />)
-  await actions.click(await screen.findByRole("button", { name: /2 alertas precisam/ }))
-  await actions.click(screen.getByRole("heading", { name: "Irrigação recomendada" }))
-  expect(screen.getByRole("heading", { name: "Fazenda Sul", level: 1 })).toBeInTheDocument()
-  expect(screen.getByText("4 online · 0 offline")).toBeInTheDocument()
-  expect(screen.getByRole("heading", { name: "IRRIGAR" })).toBeInTheDocument()
-  expect(screen.queryByText("Estação Sul")).not.toBeInTheDocument()
+  await userEvent.setup().click(await screen.findByRole("button", { name: tab }))
+  expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument()
+  expect(screen.queryByText(/Talhão Norte|Fazenda Sul/)).not.toBeInTheDocument()
 })
 
 it.each([
@@ -129,6 +111,43 @@ it.each([
     await actions.click(screen.getByRole("button", { name: "Buscar por Bluetooth" }))
     expect(scan).toHaveBeenCalledExactlyOnceWith(role)
   } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it("abre o painel da área com as leituras e mantém a configuração atrás da engrenagem", async () => {
+  mocks.subscribe.mockImplementation(callback => { callback(user); return vi.fn() })
+  render(<App />)
+  const actions = userEvent.setup()
+  await actions.click(await screen.findByRole("button", { name: "Abrir Bancada Tomate" }))
+  expect(await screen.findByRole("heading", { name: /Condição da área/ })).toBeInTheDocument()
+  expect(screen.getByRole("button", { name: "Analisar com IA" })).toBeInTheDocument()
+  expect(screen.getByText("Sem leituras recentes")).toBeInTheDocument()
+  await actions.click(screen.getByRole("button", { name: "Configurar área" }))
+  expect(await screen.findByRole("heading", { name: "Configurar área", level: 1 })).toBeInTheDocument()
+})
+
+it("analisa automaticamente ao abrir e ao detectar nova coleta com o app aberto", async () => {
+  mocks.subscribe.mockImplementation(callback => { callback(user); return vi.fn() })
+  mocks.getSession.mockResolvedValue({ data: { session: { access_token: "test-token" } } })
+  let received = Date.now() - 1000
+  mocks.latest.mockImplementation(() => [{ node: "station1", area_id: "tomato-area", received_at: new Date(received).toISOString() }])
+  const request = vi.fn().mockResolvedValue({ ok: true, json: async () => ({
+    text: "Aguarde para irrigar.", action: "wait_rain", sensors: [], weather: { source: "Open-Meteo", fetched_at: new Date().toISOString() },
+  }) })
+  vi.stubGlobal("fetch", request)
+  try {
+    render(<App />)
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(1))
+    expect(await screen.findByText("Aguarde para irrigar")).toBeInTheDocument()
+    received += 500
+    act(() => window.dispatchEvent(new Event("focus")))
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2))
+    await userEvent.setup().click(await screen.findByRole("button", { name: "Abrir Bancada Tomate" }))
+    expect(await screen.findByText("Aguarde para irrigar.")).toBeInTheDocument()
+    expect(request).toHaveBeenCalledTimes(2)
+  } finally {
+    mocks.latest.mockReset()
     vi.unstubAllGlobals()
   }
 })

@@ -1,5 +1,5 @@
 #pragma once
 
-// Substitua pelas medias medidas no SEU sensor, solo e montagem. -1 = nao medido.
-constexpr int SOIL_DRY_REFERENCE = -1; // ADC no solo de referencia seco.
-constexpr int SOIL_WET_REFERENCE = -1; // ADC no mesmo solo de referencia saturado.
+// Referências provisórias do sensor de bancada, em ADC. Produzem um índice relativo.
+constexpr int SOIL_DRY_REFERENCE = 2600; // Sonda no ar.
+constexpr int SOIL_WET_REFERENCE = 930; // Sonda na água.
